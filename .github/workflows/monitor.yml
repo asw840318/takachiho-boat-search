@@ -1,0 +1,72 @@
+name: 高千穂ボート搜票
+
+# 做法：每次執行會連續跑約 5 小時 50 分，每 60 秒搜一次；
+# 排程每小時觸發一次，前一次還在跑時新的會排隊，跑完立刻接上，所以幾乎不中斷。
+# （GitHub 的排程最短只能每 5 分鐘，所以用「一次執行裡循環」做到每分鐘搜尋）
+on:
+  schedule:
+    - cron: "17 * 6-19 12 *"
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "測試模式：只搜一次並寄出目前票況"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boat-search
+  cancel-in-progress: false
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安裝套件
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: 搜票
+        env:
+          TARGET_DATES: "2026-12-20,2026-12-21"
+          EARLIEST_TIME: "11:30"
+          LATEST_TIME: "14:00"
+          INTERVAL_SEC: "60"
+          LOOP_MINUTES: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '0' || '345' }}
+          TEST_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '1' || '0' }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python monitor.py
+
+      - name: 記住已通知的時段
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add state.json
+            git commit -m "update state"
+            git pull --rebase || true
+            git push || true
+          fi
+
+      - name: 上傳除錯截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-${{ github.run_id }}
+          path: debug/
+          retention-days: 3
+          if-no-files-found: ignore
