@@ -48,25 +48,28 @@ def md(d):
 
 
 # ---------------- 頁面讀取（在瀏覽器裡執行的 JS）----------------
-JS_RANGE_TEXT = r"""
+# 找出顯示「2026/12/14～2026/12/20」這種週範圍的那個可見元素（可能是 input，也可能是下拉選單元件裡的文字）
+JS_FIND_RANGE = r"""
 () => {
-  for (const i of document.querySelectorAll('input')) {
-    if (/^\s*\d{4}\/\d{1,2}\/\d{1,2}\s*(～\s*\d{4}\/\d{1,2}\/\d{1,2})?\s*$/.test(i.value || '') && i.offsetParent !== null) return i.value;
+  const re = /^\s*\d{4}\/\d{1,2}\/\d{1,2}\s*(～\s*\d{4}\/\d{1,2}\/\d{1,2})?\s*$/;
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  for (const e of document.querySelectorAll('input, [role=textbox], [role=combobox], span, div')) {
+    if (!vis(e)) continue;
+    const t = e.tagName === 'INPUT' ? (e.value || '') : (e.getAttribute('title') || e.textContent || '');
+    if (re.test(t)) { e.setAttribute('data-range-el', '1'); return t.trim(); }
   }
   return '';
 }
 """
+JS_RANGE_TEXT = JS_FIND_RANGE
 
 JS_CLICK_NAV = r"""
 (dir) => {
-  let inp = null;
-  for (const i of document.querySelectorAll('input')) {
-    if (/^\s*\d{4}\/\d{1,2}\/\d{1,2}\s*(～\s*\d{4}\/\d{1,2}\/\d{1,2})?\s*$/.test(i.value || '') && i.offsetParent !== null) { inp = i; break; }
-  }
-  if (!inp) return 'no-input';
-  let node = inp.parentElement;
+  let el = document.querySelector('[data-range-el]');
+  if (!el) return 'no-range';
+  let node = el.parentElement;
   while (node && node !== document.body) {
-    const btns = Array.from(node.querySelectorAll(':scope > button, :scope > a'));
+    const btns = Array.from(node.querySelectorAll('button')).filter(b => !/今日|月|週|日/.test(b.innerText || ''));
     if (btns.length >= 2) {
       (dir === 'next' ? btns[btns.length - 1] : btns[0]).click();
       return 'ok';
@@ -140,13 +143,15 @@ def parse_range(text):
 
 
 def nav_next(page):
-    before = page.evaluate(JS_RANGE_TEXT)
+    page.keyboard.press("Escape")
+    page.evaluate(JS_FIND_RANGE)
+    before = page.evaluate(JS_SCAN)["heads"]
     r = page.evaluate(JS_CLICK_NAV, "next")
     if r != "ok":
         raise RuntimeError(f"找不到下一週按鈕: {r}")
     for _ in range(40):
         time.sleep(0.4)
-        if page.evaluate(JS_RANGE_TEXT) != before:
+        if page.evaluate(JS_SCAN)["heads"] != before:
             break
     time.sleep(0.8)
     wait_loaded(page)
@@ -168,8 +173,9 @@ def scan_once(page, dates):
     result = {}
     for _ in range(8):
         rng = page.evaluate(JS_RANGE_TEXT)
-        s, e = parse_range(rng)
         data = page.evaluate(JS_SCAN)
+        hd = [dt.date(max(dates).year, int(x.split('/')[0]), int(x.split('/')[1])) for x in data["heads"]]
+        e = max(hd) if hd else None
         log(f"範圍={rng!r} 欄={data['heads']} 時間列={data['nlabels']} 方塊={len(data['events'])} "
             f"範例={data['events'][:3]}")
         for key, d in want.items():
