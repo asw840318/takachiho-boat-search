@@ -12,6 +12,10 @@ on:
         description: "測試模式：只搜一次並寄出目前票況"
         type: boolean
         default: true
+      dates:
+        description: "（選填）臨時改搜其他日期，例如 2026-12-08"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -39,9 +43,9 @@ jobs:
 
       - name: 搜票
         env:
-          TARGET_DATES: "2026-12-20,2026-12-21"
-          EARLIEST_TIME: "11:30"
-          LATEST_TIME: "14:00"
+          TARGET_DATES: ${{ inputs.dates || '2026-12-20,2026-12-21' }}
+          EARLIEST_TIME: ${{ inputs.dates && '08:30' || '11:30' }}
+          LATEST_TIME: ${{ inputs.dates && '16:00' || '14:00' }}
           INTERVAL_SEC: "60"
           LOOP_MINUTES: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '0' || '345' }}
           TEST_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '1' || '0' }}
