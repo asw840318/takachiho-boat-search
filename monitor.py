@@ -51,7 +51,7 @@ def md(d):
 JS_RANGE_TEXT = r"""
 () => {
   for (const i of document.querySelectorAll('input')) {
-    if (/\d{4}\/\d{1,2}\/\d{1,2}/.test(i.value || '')) return i.value;
+    if (/^\s*\d{4}\/\d{1,2}\/\d{1,2}\s*(～\s*\d{4}\/\d{1,2}\/\d{1,2})?\s*$/.test(i.value || '') && i.offsetParent !== null) return i.value;
   }
   return '';
 }
@@ -61,7 +61,7 @@ JS_CLICK_NAV = r"""
 (dir) => {
   let inp = null;
   for (const i of document.querySelectorAll('input')) {
-    if (/\d{4}\/\d{1,2}\/\d{1,2}/.test(i.value || '')) { inp = i; break; }
+    if (/^\s*\d{4}\/\d{1,2}\/\d{1,2}\s*(～\s*\d{4}\/\d{1,2}\/\d{1,2})?\s*$/.test(i.value || '') && i.offsetParent !== null) { inp = i; break; }
   }
   if (!inp) return 'no-input';
   let node = inp.parentElement;
