@@ -222,7 +222,7 @@ def send_mail(subject, body):
     pw = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
     if not user or not pw:
         log("⚠ 沒有設定 GMAIL_USER / GMAIL_APP_PASSWORD，無法寄信。信件內容：\n" + subject + "\n" + body)
-        return
+        return False
     to = os.environ.get("MAIL_TO") or user
     msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"] = Header(subject, "utf-8")
@@ -232,6 +232,7 @@ def send_mail(subject, body):
         s.login(user, pw)
         s.sendmail(user, [x.strip() for x in to.split(",")], msg.as_string())
     log("已寄出 Email:", subject)
+    return True
 
 
 def fmt(result):
@@ -278,7 +279,8 @@ def handle(result, notified):
             "・剩 1 艘的時段只夠訂 1 艘。\n"
             "・填寫頁有 15 分鐘倒數，最後按「予約する」並看到予約番号才算完成。\n"
         )
-        send_mail(f"[高千穂ボート] 有票！{', '.join(new)}", body)
+        if not send_mail(f"[高千穂ボート] 有票！{', '.join(new)}", body):
+            return set(notified) & set(avail)   # 沒寄出去就不算通知過，設定好 Gmail 後會再寄
     # 只記住目前還有票的時段：票被訂走後又出現，會再通知
     return set(avail)
 
