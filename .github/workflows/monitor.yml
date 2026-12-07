@@ -13,7 +13,7 @@ on:
         type: boolean
         default: true
       dates:
-        description: "（選填）臨時改搜其他日期，例如 2026-12-08"
+        description: "（選填）臨時改搜，例如 2026-12-08 08:30-16:00;2026-12-09"
         required: false
         default: ""
 
@@ -43,9 +43,8 @@ jobs:
 
       - name: 搜票
         env:
-          TARGET_DATES: ${{ inputs.dates || '2026-12-20,2026-12-21' }}
-          EARLIEST_TIME: ${{ inputs.dates && '08:30' || '11:30' }}
-          LATEST_TIME: ${{ inputs.dates && '16:00' || '14:00' }}
+          # 要搜的日期和時段（時段開始時間，含頭尾）
+          SEARCH: ${{ inputs.dates || '2026-12-20 11:30-16:00;2026-12-21 08:30-14:00' }}
           INTERVAL_SEC: "60"
           LOOP_MINUTES: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '0' || '345' }}
           TEST_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_mode) && '1' || '0' }}

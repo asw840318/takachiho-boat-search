@@ -23,10 +23,17 @@ CAL_URL = "https://eipro.jp/takachiho1/eventCalendars/index"
 JST = ZoneInfo("Asia/Tokyo")
 
 # ---- 設定（可用環境變數覆蓋）----
-TARGET_DATES = [dt.date.fromisoformat(x.strip()) for x in
-                os.environ.get("TARGET_DATES", "2026-12-20,2026-12-21").split(",") if x.strip()]
-EARLIEST = os.environ.get("EARLIEST_TIME", "11:30")   # 時段開始時間下限（含）
-LATEST = os.environ.get("LATEST_TIME", "14:00")       # 時段開始時間上限（含）
+# 每天各自的時段範圍，格式：「日期 開始-結束;日期 開始-結束」（時段開始時間，含頭尾）
+SEARCH = os.environ.get("SEARCH", "2026-12-20 11:30-16:00;2026-12-21 08:30-14:00")
+WINDOWS = {}
+for part in SEARCH.split(";"):
+    part = part.strip()
+    if not part:
+        continue
+    d, rng = (part.split() + ["08:30-16:00"])[:2]
+    lo_s, hi_s = rng.split("-")
+    WINDOWS[dt.date.fromisoformat(d)] = (lo_s, hi_s)
+TARGET_DATES = sorted(WINDOWS)
 LOOP_MINUTES = float(os.environ.get("LOOP_MINUTES", "0"))   # 0 = 只搜一次
 INTERVAL_SEC = int(os.environ.get("INTERVAL_SEC", "60"))
 TEST_MODE = os.environ.get("TEST_MODE") == "1"
@@ -168,7 +175,6 @@ def scan_once(page, dates):
     except Exception:
         pass
 
-    lo, hi = to_min(EARLIEST), to_min(LATEST)
     want = {md(d): d for d in dates}
     result = {}
     for _ in range(8):
@@ -181,6 +187,7 @@ def scan_once(page, dates):
         for key, d in want.items():
             if key not in data["heads"] or d in result:
                 continue
+            lo, hi = (to_min(x) for x in WINDOWS[d])
             slots = []
             for ev in data["events"]:
                 if ev["md"] != key or not ev["time"]:
@@ -230,7 +237,7 @@ def send_mail(subject, body):
 def fmt(result):
     lines = []
     for d, slots in sorted(result.items()):
-        lines.append(f"{d:%Y/%m/%d}")
+        lines.append(f"{d:%Y/%m/%d}（{WINDOWS[d][0]}～{WINDOWS[d][1]}）")
         for s in slots:
             lines.append(f"  {s['time']:>5}  " + (f"有票：剩 {s['remaining']} 艘" if s["remaining"] else "無票"))
     return "\n".join(lines)
@@ -303,7 +310,7 @@ def main():
                     log("搜尋結果\n" + fmt(result))
                     if TEST_MODE:
                         send_mail("[高千穂ボート] 測試成功：目前票況",
-                                  f"程式正常運作。{EARLIEST}～{LATEST} 的時段：\n\n{fmt(result)}\n\n有票時會再寄信通知你。")
+                                  f"程式正常運作。目前票況：\n\n{fmt(result)}\n\n有票時會再寄信通知你。")
                         break
                     notified = handle(result, notified)
                     save_state(notified)
