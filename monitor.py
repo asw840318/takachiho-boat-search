@@ -167,8 +167,11 @@ def scan_once(page, dates):
     want = {md(d): d for d in dates}
     result = {}
     for _ in range(8):
-        s, e = parse_range(page.evaluate(JS_RANGE_TEXT))
+        rng = page.evaluate(JS_RANGE_TEXT)
+        s, e = parse_range(rng)
         data = page.evaluate(JS_SCAN)
+        log(f"範圍={rng!r} 欄={data['heads']} 時間列={data['nlabels']} 方塊={len(data['events'])} "
+            f"範例={data['events'][:3]}")
         for key, d in want.items():
             if key not in data["heads"] or d in result:
                 continue
@@ -191,14 +194,22 @@ def scan_once(page, dates):
         nav_next(page)
     missing = [md(d) for d in dates if d not in result]
     if missing:
+        try:
+            log("頁面文字（前 800 字）:", page.inner_text("body")[:800].replace("\n", " | "))
+            log("頁面網址:", page.url, "標題:", page.title())
+        except Exception:
+            pass
         raise RuntimeError(f"找不到日期 {missing}")
     return result
 
 
 # ---------------- 通知 ----------------
 def send_mail(subject, body):
-    user = os.environ["GMAIL_USER"]
-    pw = os.environ["GMAIL_APP_PASSWORD"].replace(" ", "")
+    user = os.environ.get("GMAIL_USER", "").strip()
+    pw = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    if not user or not pw:
+        log("⚠ 沒有設定 GMAIL_USER / GMAIL_APP_PASSWORD，無法寄信。信件內容：\n" + subject + "\n" + body)
+        return
     to = os.environ.get("MAIL_TO") or user
     msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"] = Header(subject, "utf-8")
